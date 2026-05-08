@@ -1,4 +1,4 @@
-![TacoTime Banner](TacoTime_banner.jpg)
+![TacoTime Banner](TacoTime_banner.png)
 
 # TacoTime
 
