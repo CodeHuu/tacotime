@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>TacoTime</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: linear-gradient(160deg, #064225 0%, #0b5e35 20%, #11784a 40%, #1a9a5c 60%, #15876e 80%, #0d6b58 100%);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: rgba(240,245,240,0.95);
+    padding: clamp(32px, 5vh, 64px) 32px;
+    overflow: hidden;
+    transition: background 1.2s ease;
+    position: relative;
+  }
+
+  /* ---- Theme toggle (top-right) ---- */
+  .theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .theme-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 18px;
+    transition: transform 0.3s, background 0.3s;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .theme-btn:hover { transform: scale(1.1); background: rgba(255,255,255,0.2); }
+  .theme-btn:active { transform: scale(0.95); }
+
+  .theme-panel {
+    display: flex;
+    gap: 6px;
+    padding: 6px 10px;
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.1);
+    opacity: 0;
+    transform: translateX(10px);
+    pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s;
+  }
+  .theme-panel.open {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .theme-dot {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: transform 0.2s, border-color 0.3s;
+    position: relative;
+  }
+  .theme-dot:hover { transform: scale(1.2); }
+  .theme-dot.active { border-color: #fff; }
+
+  .dot-green { background: linear-gradient(135deg, #064225, #1a9a5c); }
+  .dot-ocean { background: linear-gradient(135deg, #052e50, #0891b2); }
+  .dot-purple { background: linear-gradient(135deg, #1c0640, #5a1daa); }
+  .dot-dark { background: linear-gradient(135deg, #050510, #111a36); }
+  .dot-sunset { background: linear-gradient(135deg, #5c1200, #d45a00); }
+
+  /* ---- Background texture & glow overlays ---- */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 1;
+  }
+  body::after {
+    content: '';
+    position: fixed;
+    top: -40%; left: -30%;
+    width: 100%; height: 100%;
+    background: radial-gradient(ellipse 60% 50% at 30% 30%, rgba(255,255,255,0.07) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+    animation: glowDrift 25s ease-in-out infinite alternate;
+  }
+  @keyframes glowDrift {
+    0% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(8%, 5%) scale(1.1); }
+    100% { transform: translate(-5%, 10%) scale(1.05); }
+  }
+
+  /* ---- Per-card rain effect ---- */
+  .card-rain {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    overflow: hidden;
+    border-radius: inherit;
+    opacity: 0;
+    transition: opacity 1.5s ease;
+    z-index: 0;
+  }
+  .card-rain.active { opacity: 1; }
+
+  .raindrop {
+    position: absolute;
+    top: -20px;
+    width: 2px;
+    background: linear-gradient(transparent, rgba(255,255,255,0.35));
+    border-radius: 0 0 2px 2px;
+    animation: fall linear infinite;
+  }
+
+  @keyframes fall {
+    to { transform: translateY(600px); }
+  }
+
+  /* ---- Per-card cloud overlay ---- */
+  .card-cloud {
+    position: absolute;
+    top: -20px; left: -20px; right: -20px;
+    height: 120px;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: 0;
+    transition: opacity 2s ease;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 60% 80px at 20% 50%, rgba(160,170,185,0.4) 0%, transparent 70%),
+      radial-gradient(ellipse 70% 90px at 60% 40%, rgba(140,155,175,0.35) 0%, transparent 70%),
+      radial-gradient(ellipse 55% 70px at 85% 55%, rgba(150,165,180,0.35) 0%, transparent 70%);
+  }
+  .card-cloud.active { opacity: 1; }
+
+  .container {
+    display: flex;
+    gap: 32px;
+    width: 90%;
+    max-width: 1600px;
+    align-items: stretch;
+    justify-content: center;
+    position: relative;
+    z-index: 1;
+  }
+
+  .card {
+    backdrop-filter: blur(30px) saturate(1.4);
+    -webkit-backdrop-filter: blur(30px) saturate(1.4);
+    border-radius: 32px;
+    padding: clamp(24px, 4vw, 56px);
+    flex: 1 1 0;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
+    transition: background 1.5s ease, border-color 1.5s ease, color 1s ease, box-shadow 1.5s ease;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.08);
+  }
+
+  /* Day themes */
+  .card.is-day.weather-clear {
+    background: rgba(0,60,30,0.2);
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .card.is-day.weather-cloudy {
+    background: rgba(135,145,160,0.92);
+    border: 1px solid rgba(200,210,220,0.2);
+    box-shadow: inset 0 0 60px rgba(100,110,130,0.25);
+  }
+  .card.is-day.weather-rain {
+    background: rgba(95,105,125,0.93);
+    border: 1px solid rgba(150,170,200,0.15);
+    box-shadow: inset 0 0 80px rgba(60,70,100,0.3);
+  }
+  .card.is-day.weather-storm {
+    background: rgba(60,65,85,0.95);
+    border: 1px solid rgba(120,140,180,0.12);
+    box-shadow: inset 0 0 100px rgba(40,45,70,0.4);
+  }
+
+  /* Night themes */
+  .card.is-night.weather-clear {
+    background: rgba(25,35,55,0.88);
+    border: 1px solid rgba(140,160,200,0.12);
+  }
+  .card.is-night.weather-cloudy {
+    background: rgba(55,60,80,0.92);
+    border: 1px solid rgba(140,155,180,0.12);
+    box-shadow: inset 0 0 60px rgba(40,45,65,0.3);
+  }
+  .card.is-night.weather-rain {
+    background: rgba(35,40,60,0.94);
+    border: 1px solid rgba(120,145,175,0.1);
+    box-shadow: inset 0 0 80px rgba(25,30,50,0.35);
+  }
+  .card.is-night.weather-storm {
+    background: rgba(20,22,40,0.96);
+    border: 1px solid rgba(100,120,160,0.08);
+    box-shadow: inset 0 0 100px rgba(15,18,35,0.45);
+  }
+
+  .card.is-day { color: #fff; }
+  .card.is-night { color: rgba(190,200,220,0.9); }
+
+  .card.is-night .time { color: rgba(200,210,230,0.95); }
+  .card.is-night .time .seconds { color: rgba(160,175,200,0.5); }
+  .card.is-day .time { text-shadow: 0 1px 4px rgba(0,40,20,0.3); }
+  .card.is-day .time .seconds { color: rgba(255,255,255,0.6); }
+  .card.is-night .location { color: rgba(150,165,195,0.5); }
+  .card.is-night .date-row { color: rgba(150,165,195,0.45); }
+  .card.is-night .day-badge { background: rgba(140,160,200,0.1); }
+
+  .card-bar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    border-radius: 32px 32px 0 0;
+    transition: background 0.6s ease;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: clamp(10px, 1.5vw, 18px);
+    margin-bottom: clamp(16px, 3vw, 36px);
+    position: relative;
+    z-index: 2;
+  }
+
+  .flag { font-size: clamp(28px, 4vw, 52px); }
+
+  .location {
+    font-size: clamp(12px, 1.2vw, 18px);
+    color: rgba(255,255,255,0.5);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+
+  .city {
+    font-size: clamp(16px, 2vw, 28px);
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  /* Country selector */
+  .header-text.clickable { cursor: pointer; }
+  .header-text.clickable:hover .city { opacity: 0.85; }
+
+  .dropdown-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    margin-left: 10px;
+    padding: 3px 10px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.25);
+    font-size: 12px;
+    opacity: 0.9;
+    transition: transform 0.3s, background 0.3s;
+    vertical-align: middle;
+    cursor: pointer;
+  }
+  .dropdown-arrow:hover { background: rgba(255,255,255,0.3); }
+  .dropdown-arrow.open .arrow-icon { transform: rotate(180deg); }
+  .arrow-icon {
+    display: inline-block;
+    transition: transform 0.3s;
+    font-size: 10px;
+  }
+
+  .country-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 8px;
+    background: rgba(15,20,35,0.92);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 16px;
+    padding: 6px;
+    min-width: 220px;
+    max-height: 340px;
+    overflow-y: auto;
+    z-index: 50;
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  .country-dropdown.open {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .country-dropdown::-webkit-scrollbar { width: 4px; }
+  .country-dropdown::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 2px; }
+
+  .country-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    color: rgba(255,255,255,0.8);
+    transition: background 0.2s;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .country-option:hover { background: rgba(255,255,255,0.1); }
+  .country-option.active {
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    font-weight: 600;
+  }
+  .country-option .co-flag { font-size: 20px; }
+  .country-option .co-tz {
+    font-size: 11px;
+    color: rgba(255,255,255,0.35);
+    font-weight: 400;
+    margin-left: auto;
+  }
+
+  .time {
+    font-size: clamp(48px, 8vw, 120px);
+    font-weight: 600;
+    letter-spacing: 3px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    position: relative;
+    z-index: 1;
+  }
+
+  .time .seconds {
+    font-size: clamp(22px, 3.5vw, 52px);
+    color: rgba(255,255,255,0.5);
+    font-weight: 600;
+  }
+
+  .weather-icon {
+    position: absolute;
+    top: clamp(20px, 3.5vw, 48px);
+    right: clamp(20px, 3.5vw, 48px);
+    text-align: right;
+    line-height: 1;
+    z-index: 1;
+  }
+
+  .weather-icon .wi { font-size: clamp(36px, 4.5vw, 72px); }
+  .weather-icon .weather-desc {
+    display: block;
+    margin-top: 6px;
+    font-size: clamp(11px, 1vw, 16px);
+    color: rgba(255,255,255,0.5);
+    font-weight: 400;
+    letter-spacing: 0.5px;
+  }
+  .weather-icon .weather-temp-inline {
+    font-size: clamp(13px, 1.2vw, 20px);
+    color: rgba(255,255,255,0.7);
+    font-weight: 500;
+  }
+
+  .date-row {
+    display: flex;
+    align-items: center;
+    gap: clamp(6px, 1vw, 14px);
+    margin-top: clamp(10px, 2vw, 24px);
+    font-size: clamp(13px, 1.4vw, 22px);
+    color: rgba(255,255,255,0.5);
+    position: relative;
+    z-index: 1;
+    flex-wrap: wrap;
+  }
+
+  .day-badge {
+    background: rgba(255,255,255,0.1);
+    padding: clamp(2px, 0.4vw, 6px) clamp(8px, 1vw, 16px);
+    border-radius: 14px;
+    font-size: clamp(12px, 1.2vw, 18px);
+  }
+
+  .bottom-bar {
+    margin-top: clamp(16px, 2.5vw, 32px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    width: 100%;
+    max-width: 1200px;
+    flex-wrap: wrap;
+    position: relative;
+    z-index: 1;
+  }
+
+  .diff-bar {
+    background: rgba(255,255,255,0.08);
+    border-radius: 20px;
+    padding: clamp(10px, 1.5vw, 18px) clamp(16px, 2vw, 32px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: clamp(13px, 1.2vw, 18px);
+    color: rgba(255,255,255,0.75);
+  }
+
+  .diff-bar .arrow { font-size: clamp(16px, 1.5vw, 22px); }
+
+  .biz-hint {
+    font-size: clamp(12px, 1vw, 16px);
+    color: rgba(255,255,255,0.7);
+    text-align: center;
+  }
+
+  .holiday-badge {
+    padding: clamp(2px, 0.4vw, 6px) clamp(8px, 1vw, 16px);
+    border-radius: 14px;
+    font-size: clamp(11px, 1.1vw, 16px);
+    display: none;
+  }
+  .holiday-badge.active { display: inline-block; }
+  .holiday-badge.is-holiday {
+    background: rgba(255,80,80,0.25);
+    color: #ff9999;
+  }
+  .holiday-badge.is-weekend {
+    background: rgba(100,180,255,0.2);
+    color: rgba(150,210,255,0.9);
+  }
+
+  .demo-area {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .demo-group {
+    position: relative;
+  }
+  .demo-toggle {
+    padding: 6px 14px;
+    border-radius: 14px;
+    border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.7);
+    cursor: pointer;
+    font-size: 13px;
+    white-space: nowrap;
+    transition: background 0.2s;
+  }
+  .demo-toggle:hover { background: rgba(255,255,255,0.18); }
+  .demo-toggle .arrow-sm { font-size: 10px; margin-left: 3px; opacity: 0.6; }
+  .demo-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(30,40,50,0.95);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 12px;
+    padding: 6px 0;
+    min-width: 140px;
+    display: none;
+    backdrop-filter: blur(12px);
+    z-index: 900;
+  }
+  .demo-menu.show { display: block; }
+  .demo-menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 8px 16px;
+    border: none;
+    background: none;
+    color: rgba(255,255,255,0.8);
+    cursor: pointer;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .demo-menu button:hover { background: rgba(255,255,255,0.1); }
+  .demo-menu .menu-divider {
+    height: 1px;
+    background: rgba(255,255,255,0.1);
+    margin: 4px 12px;
+  }
+
+  /* ---- Mobile country switcher ---- */
+  .mobile-country-switcher {
+    display: none;
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    z-index: 100;
+  }
+  .mobile-country-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 18px;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.9);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background 0.2s;
+  }
+  .mobile-country-btn:hover { background: rgba(255,255,255,0.2); }
+  .mobile-country-btn .arrow-icon {
+    font-size: 10px;
+    opacity: 0.6;
+    transition: transform 0.3s;
+  }
+  .mobile-country-btn.open .arrow-icon { transform: rotate(180deg); }
+  .mobile-country-panel {
+    display: none;
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    max-height: 55vh;
+    overflow-y: auto;
+    background: rgba(10,15,25,0.96);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-top: 1px solid rgba(255,255,255,0.1);
+    border-radius: 20px 20px 0 0;
+    padding: 12px 8px 20px;
+    z-index: 1000;
+    animation: slideUp 0.25s ease;
+  }
+  .mobile-country-panel.open { display: block; }
+  .mobile-country-panel .panel-title {
+    text-align: center;
+    font-size: 13px;
+    color: rgba(255,255,255,0.4);
+    padding: 4px 0 10px;
+    letter-spacing: 1px;
+  }
+  .mobile-country-panel .country-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    cursor: pointer;
+    font-size: 15px;
+    color: rgba(255,255,255,0.8);
+    transition: background 0.2s;
+  }
+  .mobile-country-panel .country-option:hover { background: rgba(255,255,255,0.08); }
+  .mobile-country-panel .country-option.active {
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font-weight: 600;
+  }
+  .mobile-country-panel .country-option .co-flag { font-size: 22px; }
+  .mobile-country-panel .country-option .co-tz {
+    font-size: 11px;
+    color: rgba(255,255,255,0.35);
+    margin-left: auto;
+  }
+  .mobile-country-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.4);
+    z-index: 999;
+  }
+  .mobile-country-overlay.open { display: block; }
+  @keyframes slideUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+
+  .exchange-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 8px 18px;
+    font-size: clamp(13px, 1.3vw, 16px);
+    color: rgba(255,255,255,0.85);
+  }
+  .exchange-bar .rate-icon { font-size: 16px; opacity: 0.7; }
+  .exchange-bar .rate-val { font-weight: 600; }
+  .exchange-bar .rate-label { opacity: 0.6; font-size: 12px; }
+
+  /* ---- Footer contact ---- */
+  .footer-contact {
+    position: fixed;
+    bottom: 12px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 12px;
+    color: rgba(255,255,255,0.3);
+    letter-spacing: 0.5px;
+    z-index: 1;
+    line-height: 1.8;
+  }
+  .footer-contact a {
+    color: rgba(255,255,255,0.45);
+    text-decoration: none;
+    transition: color 0.3s;
+  }
+  .footer-contact a:hover {
+    color: rgba(255,255,255,0.7);
+  }
+  .footer-contact .footer-divider {
+    display: inline-block;
+    width: 1px;
+    height: 10px;
+    background: rgba(255,255,255,0.15);
+    margin: 0 10px;
+    vertical-align: middle;
+  }
+
+  /* ---- Mobile ---- */
+  @media (max-width: 768px) {
+    body {
+      padding: 16px;
+      padding-top: 68px;
+      padding-bottom: 40px;
+      justify-content: flex-start;
+      overflow-y: auto;
+      overflow-x: hidden;
+      min-height: 100vh;
+      height: auto;
+    }
+    .container {
+      flex-direction: column;
+      gap: 16px;
+      width: 100%;
+      flex: none;
+    }
+    .card {
+      flex: none;
+      width: 100%;
+      max-width: 100%;
+      min-height: 170px;
+      border-radius: 24px;
+      padding: 24px 20px;
+    }
+    .card-bar { height: 3px; }
+    .time { font-size: 48px; letter-spacing: 1px; }
+    .time .seconds { font-size: 22px; font-weight: 600; }
+    .card-header { margin-bottom: 12px; gap: 10px; }
+    .flag { font-size: 26px; }
+    .location { font-size: 10px; letter-spacing: 1px; }
+    .city { font-size: 15px; }
+    .dropdown-arrow { padding: 2px 7px; font-size: 10px; margin-left: 5px; }
+    .country-dropdown { min-width: 170px; max-width: 260px; padding: 4px; }
+    .country-option { padding: 8px 10px; font-size: 13px; gap: 8px; }
+    .country-option .co-flag { font-size: 18px; }
+    .country-option .co-tz { font-size: 10px; padding: 1px 5px; }
+    .date-row { font-size: 13px; margin-top: 10px; gap: 6px; }
+    .day-badge { font-size: 11px; padding: 2px 8px; }
+    .weather-icon { top: 16px; right: 16px; }
+    .weather-icon .wi { font-size: 28px; }
+    .weather-icon .weather-desc { font-size: 10px; margin-top: 2px; }
+    .weather-icon .weather-temp-inline { font-size: 11px; }
+    .holiday-badge { font-size: 11px; }
+    .bottom-bar {
+      flex: none;
+      gap: 10px;
+      margin-top: 20px;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+    .diff-bar { border-radius: 16px; padding: 8px 16px; font-size: 12px; }
+    .exchange-bar { padding: 8px 16px; font-size: 12px; border-radius: 16px; }
+    .biz-hint { font-size: 11px; text-align: center; width: 100%; }
+    .demo-area { margin-left: 0; justify-content: center; width: 100%; margin-top: 4px; }
+    .demo-toggle { padding: 5px 10px; font-size: 11px; }
+    .demo-menu { min-width: 120px; }
+    .demo-menu button { padding: 7px 14px; font-size: 12px; }
+    .theme-toggle { top: 8px; right: 8px; }
+    .theme-btn { width: 30px; height: 30px; font-size: 15px; }
+    .theme-dot { width: 18px; height: 18px; }
+    .mobile-country-switcher { display: block; }
+    .mobile-country-btn { font-size: 12px; padding: 6px 12px; gap: 5px; }
+    .dropdown-arrow { display: none; }
+    .country-dropdown { display: none !important; }
+    .header-text.clickable { cursor: default; pointer-events: none; }
+    .footer-contact { font-size: 10px; bottom: 8px; }
+  }
+
+  /* ---- Small phone ---- */
+  @media (max-width: 390px) {
+    body { padding: 12px; padding-top: 60px; padding-bottom: 36px; }
+    .container { gap: 14px; }
+    .card { padding: 20px 16px; border-radius: 20px; min-height: 155px; }
+    .time { font-size: 42px; }
+    .time .seconds { font-size: 19px; }
+    .flag { font-size: 24px; }
+    .city { font-size: 14px; }
+    .location { font-size: 9px; }
+    .card-header { margin-bottom: 10px; gap: 8px; }
+    .dropdown-arrow { padding: 2px 6px; font-size: 9px; margin-left: 4px; }
+    .country-dropdown { min-width: 160px; }
+    .date-row { font-size: 12px; margin-top: 8px; }
+    .bottom-bar { margin-top: 16px; gap: 8px; }
+    .diff-bar { padding: 7px 12px; font-size: 11px; }
+    .exchange-bar { padding: 7px 12px; font-size: 11px; }
+    .demo-toggle { padding: 4px 8px; font-size: 10px; }
+    .footer-contact { font-size: 9px; bottom: 6px; }
+  }
+
+  /* ---- Large desktop ---- */
+  @media (min-width: 1400px) {
+    .container { gap: 48px; }
+    .card { padding: 64px; border-radius: 40px; }
+    .card-bar { height: 5px; }
+    .time { font-size: 140px; letter-spacing: 5px; font-weight: 600; }
+    .time .seconds { font-size: 60px; font-weight: 600; }
+    .flag { font-size: 56px; }
+    .city { font-size: 32px; }
+    .location { font-size: 20px; letter-spacing: 2px; }
+    .date-row { font-size: 24px; margin-top: 28px; }
+    .day-badge { font-size: 20px; padding: 6px 18px; }
+    .weather-icon { font-size: 72px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Mobile country switcher (top-left, hidden on desktop) -->
+<div class="mobile-country-switcher" id="mobileCountrySwitcher">
+  <button class="mobile-country-btn" id="mobileCountryBtn" onclick="toggleMobileCountry(event)">
+    <span id="mobileCountryFlag"></span>
+    <span id="mobileCountryName"></span>
+    <span class="arrow-icon">&#x25BE;</span>
+  </button>
+</div>
+
+<!-- Theme toggle -->
+<div class="theme-toggle">
+  <div class="theme-panel" id="themePanel">
+    <div class="theme-dot dot-green active" data-theme="green" onclick="setTheme('green')"></div>
+    <div class="theme-dot dot-ocean" data-theme="ocean" onclick="setTheme('ocean')"></div>
+    <div class="theme-dot dot-purple" data-theme="purple" onclick="setTheme('purple')"></div>
+    <div class="theme-dot dot-dark" data-theme="dark" onclick="setTheme('dark')"></div>
+    <div class="theme-dot dot-sunset" data-theme="sunset" onclick="setTheme('sunset')"></div>
+  </div>
+  <div class="theme-btn" onclick="toggleThemePanel(event)">&#x1F3A8;</div>
+</div>
+
+<div class="container">
+  <!-- Foreign country card (switchable) -->
+  <div class="card foreign weather-clear" id="foreignCard">
+    <div class="card-bar" id="foreignBar"></div>
+    <div class="card-cloud" id="foreignCloud"></div>
+    <div class="card-rain" id="foreignRain"></div>
+    <span class="weather-icon" id="foreignIcon"></span>
+    <div class="card-header">
+      <span class="flag" id="foreignFlag"></span>
+      <div class="header-text clickable" onclick="toggleDropdown(event)">
+        <div class="location" id="foreignLocation"></div>
+        <div class="city">
+          <span id="foreignCity"></span>
+          <span class="dropdown-arrow" id="dropdownArrow">切换 <span class="arrow-icon">&#x25BE;</span></span>
+        </div>
+        <div class="country-dropdown" id="countryDropdown"></div>
+      </div>
+    </div>
+    <div class="time" id="foreignTime">--:--<span class="seconds">:--</span></div>
+    <div class="date-row">
+      <span id="foreignDate">----/--/--</span>
+      <span class="day-badge" id="foreignDay">---</span>
+      <span class="holiday-badge" id="foreignHoliday"></span>
+      <span class="holiday-badge" id="foreignWeekend"></span>
+    </div>
+  </div>
+
+  <!-- China card (fixed) -->
+  <div class="card cn weather-clear" id="cnCard">
+    <div class="card-bar" style="background:linear-gradient(90deg,#de2910,#ffde00,#de2910)"></div>
+    <div class="card-cloud" id="cnCloud"></div>
+    <div class="card-rain" id="cnRain"></div>
+    <span class="weather-icon" id="cnIcon"></span>
+    <div class="card-header">
+      <span class="flag">&#x1F1E8;&#x1F1F3;</span>
+      <div>
+        <div class="location">Shanghai</div>
+        <div class="city">上海</div>
+      </div>
+    </div>
+    <div class="time" id="cnTime">--:--<span class="seconds">:--</span></div>
+    <div class="date-row">
+      <span id="cnDate">----/--/--</span>
+      <span class="day-badge" id="cnDay">---</span>
+      <span class="holiday-badge" id="cnHoliday"></span>
+      <span class="holiday-badge" id="cnWeekend"></span>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-bar">
+  <div class="diff-bar">
+    <span class="arrow">&#x23F3;</span>
+    <span id="diffText">--</span>
+  </div>
+  <div class="exchange-bar" id="exchangeBar">
+    <span class="rate-icon">&#x1F4B1;</span>
+    <span id="exchangeText">--</span>
+  </div>
+  <div class="biz-hint" id="bizHint"></div>
+  <div class="demo-area">
+    <div class="demo-group">
+      <button class="demo-toggle" onclick="toggleDemoMenu('weather')">&#x1F326;&#xFE0F; 天气Demo <span class="arrow-sm">&#x25BE;</span></button>
+      <div class="demo-menu" id="weatherDemoMenu">
+        <button onclick="demoWeather(0)">&#x2600;&#xFE0F; 晴天</button>
+        <button onclick="demoWeather(3)">&#x2601;&#xFE0F; 阴天</button>
+        <button onclick="demoWeather(61)">&#x1F327;&#xFE0F; 下雨</button>
+        <button onclick="demoWeather(95)">&#x26C8;&#xFE0F; 雷暴</button>
+        <div class="menu-divider"></div>
+        <button onclick="demoWeather(-1)">&#x21A9;&#xFE0F; 恢复真实</button>
+      </div>
+    </div>
+    <div class="demo-group">
+      <button class="demo-toggle" onclick="toggleDemoMenu('holiday')">&#x1F389; 节日Demo <span class="arrow-sm">&#x25BE;</span></button>
+      <div class="demo-menu" id="holidayDemoMenu">
+        <button onclick="demoHoliday('xmas')">&#x1F384; 圣诞节 (双方)</button>
+        <button onclick="demoHoliday('newyear')">&#x1F386; 元旦 (双方)</button>
+        <button onclick="demoHoliday('spring')">&#x1F9E7; 春节 (中国)</button>
+        <button onclick="demoHoliday('indep')">&#x1F1F2;&#x1F1FD; 独立日 (外国)</button>
+        <button onclick="demoHoliday('weekend')">&#x1F4A4; 周末</button>
+        <div class="menu-divider"></div>
+        <button onclick="demoHoliday(-1)">&#x21A9;&#xFE0F; 恢复真实</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="footer-contact">
+  Indie Dev: <a href="mailto:1040397361@qq.com">@humin</a>
+  <span class="footer-divider"></span>
+  <a href="mailto:1040397361@qq.com">1040397361@qq.com</a>
+</div>
+
+<!-- Mobile country panel (body-level for correct z-index stacking) -->
+<div class="mobile-country-panel" id="mobileCountryPanel"></div>
+
+<!-- Mobile country overlay -->
+<div class="mobile-country-overlay" id="mobileCountryOverlay" onclick="closeMobileCountry()"></div>
+
+<script>
+// ===================== COUNTRY DATA =====================
+
+var COUNTRIES = {
+  MX: {
+    flag: '\u{1F1F2}\u{1F1FD}', countryZh: '墨西哥', cityZh: '墨西哥城', city: 'Ciudad de México',
+    location: 'Mexico City', tz: 'America/Mexico_City',
+    lat: 19.43, lon: -99.13, holidayCode: 'MX', cur: 'MXN',
+    bar: ['#006847','#fff','#ce1126']
+  },
+  ID: {
+    flag: '\u{1F1EE}\u{1F1E9}', countryZh: '印尼', cityZh: '雅加达', city: 'Jakarta',
+    location: 'Indonesia', tz: 'Asia/Jakarta',
+    lat: -6.21, lon: 106.85, holidayCode: 'ID', cur: 'IDR',
+    bar: ['#ff0000','#fff','#ff0000']
+  },
+  PH: {
+    flag: '\u{1F1F5}\u{1F1ED}', countryZh: '菲律宾', cityZh: '马尼拉', city: 'Manila',
+    location: 'Philippines', tz: 'Asia/Manila',
+    lat: 14.60, lon: 120.98, holidayCode: 'PH', cur: 'PHP',
+    bar: ['#0038a8','#ce1126','#fcd116']
+  },
+  PK: {
+    flag: '\u{1F1F5}\u{1F1F0}', countryZh: '巴基斯坦', cityZh: '卡拉奇', city: 'Karachi',
+    location: 'Pakistan', tz: 'Asia/Karachi',
+    lat: 24.86, lon: 67.01, holidayCode: 'PK', cur: 'PKR',
+    bar: ['#01411c','#fff','#01411c']
+  },
+  NG: {
+    flag: '\u{1F1F3}\u{1F1EC}', countryZh: '尼日利亚', cityZh: '拉各斯', city: 'Lagos',
+    location: 'Nigeria', tz: 'Africa/Lagos',
+    lat: 6.52, lon: 3.38, holidayCode: 'NG', cur: 'NGN',
+    bar: ['#008751','#fff','#008751']
+  },
+  VN: {
+    flag: '\u{1F1FB}\u{1F1F3}', countryZh: '越南', cityZh: '胡志明市', city: 'Hồ Chí Minh',
+    location: 'Vietnam', tz: 'Asia/Ho_Chi_Minh',
+    lat: 10.82, lon: 106.63, holidayCode: 'VN', cur: 'VND',
+    bar: ['#da251d','#ffcd00','#da251d']
+  },
+  RU: {
+    flag: '\u{1F1F7}\u{1F1FA}', countryZh: '俄罗斯', cityZh: '莫斯科', city: 'Москва',
+    location: 'Russia', tz: 'Europe/Moscow',
+    lat: 55.76, lon: 37.62, holidayCode: 'RU', cur: 'RUB',
+    bar: ['#fff','#0039a6','#d52b1e']
+  },
+  AR: {
+    flag: '\u{1F1E6}\u{1F1F7}', countryZh: '阿根廷', cityZh: '布宜诺斯艾利斯', city: 'Buenos Aires',
+    location: 'Argentina', tz: 'America/Argentina/Buenos_Aires',
+    lat: -34.60, lon: -58.38, holidayCode: 'AR', cur: 'ARS',
+    bar: ['#74acdf','#fff','#74acdf']
+  },
+  BR: {
+    flag: '\u{1F1E7}\u{1F1F7}', countryZh: '巴西', cityZh: '圣保罗', city: 'São Paulo',
+    location: 'Brazil', tz: 'America/Sao_Paulo',
+    lat: -23.55, lon: -46.63, holidayCode: 'BR', cur: 'BRL',
+    bar: ['#009c3b','#ffdf00','#002776']
+  },
+  IN: {
+    flag: '\u{1F1EE}\u{1F1F3}', countryZh: '印度', cityZh: '孟买', city: 'Mumbai',
+    location: 'India', tz: 'Asia/Kolkata',
+    lat: 19.08, lon: 72.88, holidayCode: 'IN', cur: 'INR',
+    bar: ['#ff9933','#fff','#138808']
+  },
+  CO: {
+    flag: '\u{1F1E8}\u{1F1F4}', countryZh: '哥伦比亚', cityZh: '波哥大', city: 'Bogotá',
+    location: 'Colombia', tz: 'America/Bogota',
+    lat: 4.71, lon: -74.07, holidayCode: 'CO', cur: 'COP',
+    bar: ['#fcd116','#003893','#ce1126']
+  },
+  KE: {
+    flag: '\u{1F1F0}\u{1F1EA}', countryZh: '肯尼亚', cityZh: '内罗毕', city: 'Nairobi',
+    location: 'Kenya', tz: 'Africa/Nairobi',
+    lat: -1.29, lon: 36.82, holidayCode: 'KE', cur: 'KES',
+    bar: ['#000','#bb0000','#006600']
+  }
+};
+
+// ===================== THEME DATA =====================
+
+var THEMES = {
+  green: {
+    name: '翡翠',
+    bg: 'radial-gradient(ellipse 80% 60% at 20% 15%, rgba(26,188,156,0.35) 0%, transparent 70%), ' +
+        'radial-gradient(ellipse 60% 70% at 85% 80%, rgba(39,174,96,0.3) 0%, transparent 65%), ' +
+        'radial-gradient(circle at 50% 50%, rgba(46,204,113,0.12) 0%, transparent 50%), ' +
+        'linear-gradient(160deg, #064225 0%, #0b5e35 20%, #11784a 40%, #1a9a5c 60%, #15876e 80%, #0d6b58 100%)'
+  },
+  ocean: {
+    name: '深海',
+    bg: 'radial-gradient(ellipse 70% 50% at 15% 20%, rgba(0,180,216,0.3) 0%, transparent 70%), ' +
+        'radial-gradient(ellipse 60% 80% at 90% 75%, rgba(72,202,228,0.25) 0%, transparent 60%), ' +
+        'radial-gradient(circle at 40% 60%, rgba(0,119,182,0.15) 0%, transparent 50%), ' +
+        'linear-gradient(160deg, #031a30 0%, #052e50 20%, #0a4a78 40%, #0e6ea0 60%, #0891b2 80%, #065a7c 100%)'
+  },
+  purple: {
+    name: '星云',
+    bg: 'radial-gradient(ellipse 75% 55% at 25% 20%, rgba(155,89,182,0.35) 0%, transparent 65%), ' +
+        'radial-gradient(ellipse 55% 70% at 80% 80%, rgba(142,68,173,0.25) 0%, transparent 60%), ' +
+        'radial-gradient(circle at 60% 40%, rgba(123,47,190,0.15) 0%, transparent 45%), ' +
+        'linear-gradient(160deg, #10031f 0%, #1c0640 20%, #2d0a66 40%, #42108c 60%, #5a1daa 80%, #3a0e70 100%)'
+  },
+  dark: {
+    name: '暗夜',
+    bg: 'radial-gradient(ellipse 70% 50% at 20% 25%, rgba(15,52,96,0.4) 0%, transparent 70%), ' +
+        'radial-gradient(ellipse 60% 60% at 80% 70%, rgba(22,33,62,0.35) 0%, transparent 60%), ' +
+        'radial-gradient(circle at 50% 50%, rgba(26,26,62,0.2) 0%, transparent 50%), ' +
+        'linear-gradient(160deg, #050510 0%, #0a0a1a 20%, #0e1028 40%, #111a36 60%, #0c1a30 80%, #080e1c 100%)'
+  },
+  sunset: {
+    name: '晚霞',
+    bg: 'radial-gradient(ellipse 70% 55% at 25% 15%, rgba(255,152,0,0.35) 0%, transparent 65%), ' +
+        'radial-gradient(ellipse 60% 65% at 80% 85%, rgba(230,81,0,0.3) 0%, transparent 60%), ' +
+        'radial-gradient(circle at 55% 45%, rgba(255,109,0,0.15) 0%, transparent 45%), ' +
+        'linear-gradient(160deg, #2a0800 0%, #5c1200 20%, #8c2200 40%, #c43e00 60%, #d45a00 80%, #9e3000 100%)'
+  }
+};
+
+// ===================== CONSTANTS =====================
+
+var DAYS_CN = ['周日','周一','周二','周三','周四','周五','周六'];
+
+var MX_HOLIDAY_CN = {
+  "Año Nuevo": "新年", "Día de la Constitución": "宪法日",
+  "Natalicio de Benito Juárez": "华雷斯诞辰", "Día del Trabajo": "劳动节",
+  "Día de la Independencia": "独立日",
+  "Transición del Poder Ejecutivo Federal": "总统交接日",
+  "Día de la Revolución": "革命纪念日", "Navidad": "圣诞节",
+  "Viernes Santo": "耶稳受难日", "Jueves Santo": "濯足节",
+  "Sábado de Gloria": "复活节前夜", "Día de Muertos": "亡灵节",
+  "Día de la Madre": "母亲节", "Día del Padre": "父亲节",
+  "Día de la Bandera": "国旗日",
+  "Día de la Virgen de Guadalupe": "瓜达卢佩圣母节"
+};
+
+var MX_CULTURAL = {
+  '02-14': '情人节', '02-24': '国旗日', '04-30': '儿童节',
+  '05-10': '母亲节', '05-15': '教师节', '09-15': '独立日前夜',
+  '10-12': '种族日', '11-01': '亡灵节（幼灵日）', '11-02': '亡灵节',
+  '12-12': '瓜达卢佩圣母节', '12-24': '平安夜', '12-31': '除夕'
+};
+
+var CN_CULTURAL = {
+  '02-14': '情人节', '03-08': '妇女节', '05-04': '青年节',
+  '06-01': '儿童节', '09-10': '教师节', '12-24': '平安夜', '12-25': '圣诞节'
+};
+
+// ===================== STATE =====================
+
+var selectedCountryKey = localStorage.getItem('worldclock_country') || 'MX';
+if (!COUNTRIES[selectedCountryKey]) selectedCountryKey = 'MX';
+var selectedThemeKey = localStorage.getItem('worldclock_theme') || 'green';
+if (!THEMES[selectedThemeKey]) selectedThemeKey = 'green';
+
+var foreignWeather = { code: 0, temp: null };
+var cnWeather = { code: 0, temp: null };
+var foreignHolidays = {};
+var cnHolidays = {};
+var demoMode = false;
+var holidayDemoMode = false;
+var dropdownOpen = false;
+var themePanelOpen = false;
+var exchangeRate = null;
+
+// ===================== UTILS =====================
+
+function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+function getTimeInTz(tz) {
+  var now = new Date();
+  var str = now.toLocaleString('en-US', { timeZone: tz, hour12: false });
+  return new Date(str);
+}
+
+function getUtcOffsetHours(tz) {
+  var now = new Date();
+  var utcStr = now.toLocaleString('en-US', { timeZone: 'UTC' });
+  var localStr = now.toLocaleString('en-US', { timeZone: tz });
+  return Math.round((new Date(localStr) - new Date(utcStr)) / 1800000) / 2;
+}
+
+function weatherInfo(code, isDay) {
+  var night = isDay ? '日·' : '夜·';
+  if (code <= 0) return { icon: isDay ? '☀️' : '🌙', cat: 'clear', desc: night + '晴' };
+  if (code <= 1) return { icon: isDay ? '🌤️' : '🌙', cat: 'clear', desc: night + '晴' };
+  if (code <= 2) return { icon: isDay ? '⛅' : '🌥️', cat: 'cloudy', desc: night + '多云' };
+  if (code <= 3) return { icon: isDay ? '☁️' : '🌥️', cat: 'cloudy', desc: night + '阴天' };
+  if (code <= 48) return { icon: '🌫️', cat: 'cloudy', desc: night + '雾' };
+  if (code <= 53) return { icon: '🌦️', cat: 'rain', desc: night + '小雨' };
+  if (code <= 55) return { icon: '🌧️', cat: 'rain', desc: night + '中雨' };
+  if (code <= 65) return { icon: '🌧️', cat: 'rain', desc: night + '大雨' };
+  if (code <= 67) return { icon: '🌧️', cat: 'rain', desc: night + '冻雨' };
+  if (code <= 75) return { icon: '❄️', cat: 'cloudy', desc: night + '雪' };
+  if (code <= 77) return { icon: '❄️', cat: 'cloudy', desc: night + '冰粒' };
+  if (code <= 82) return { icon: '🌧️', cat: 'rain', desc: night + '阵雨' };
+  if (code <= 86) return { icon: '❄️', cat: 'rain', desc: night + '阵雪' };
+  return { icon: '⛈️', cat: 'storm', desc: night + '雷暴' };
+}
+
+// ===================== MOBILE COUNTRY SWITCHER =====================
+
+var mobileCountryOpen = false;
+
+function buildMobileCountryPanel() {
+  var panel = document.getElementById('mobileCountryPanel');
+  panel.innerHTML = '<div class="panel-title">选择国家</div>';
+  var keys = Object.keys(COUNTRIES);
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    var c = COUNTRIES[key];
+    var opt = document.createElement('div');
+    opt.className = 'country-option' + (key === selectedCountryKey ? ' active' : '');
+    var offset = getUtcOffsetHours(c.tz);
+    var sign = offset >= 0 ? '+' : '';
+    opt.innerHTML =
+      '<span class="co-flag">' + c.flag + '</span>' +
+      '<span>' + c.countryZh + '·' + c.cityZh + '</span>' +
+      '<span class="co-tz">UTC' + sign + offset + '</span>';
+    opt.addEventListener('click', (function(k) {
+      return function(e) { e.stopPropagation(); selectCountry(k); closeMobileCountry(); updateMobileCountryBtn(); buildMobileCountryPanel(); };
+    })(key));
+    panel.appendChild(opt);
+  }
+}
+
+function updateMobileCountryBtn() {
+  var c = COUNTRIES[selectedCountryKey];
+  document.getElementById('mobileCountryFlag').textContent = c.flag;
+  document.getElementById('mobileCountryName').textContent = c.countryZh + '·' + c.cityZh;
+}
+
+function toggleMobileCountry(e) {
+  if (e) e.stopPropagation();
+  mobileCountryOpen = !mobileCountryOpen;
+  document.getElementById('mobileCountryPanel').classList.toggle('open', mobileCountryOpen);
+  document.getElementById('mobileCountryOverlay').classList.toggle('open', mobileCountryOpen);
+  document.getElementById('mobileCountryBtn').classList.toggle('open', mobileCountryOpen);
+}
+
+function closeMobileCountry() {
+  mobileCountryOpen = false;
+  document.getElementById('mobileCountryPanel').classList.remove('open');
+  document.getElementById('mobileCountryOverlay').classList.remove('open');
+  document.getElementById('mobileCountryBtn').classList.remove('open');
+}
+
+// ===================== RAIN =====================
+
+function createRain(containerId) {
+  var layer = document.getElementById(containerId);
+  layer.innerHTML = '';
+  for (var i = 0; i < 40; i++) {
+    var drop = document.createElement('div');
+    drop.className = 'raindrop';
+    drop.style.left = Math.random() * 100 + '%';
+    drop.style.height = (10 + Math.random() * 14) + 'px';
+    drop.style.animationDuration = (0.5 + Math.random() * 0.5) + 's';
+    drop.style.animationDelay = Math.random() * 2 + 's';
+    drop.style.opacity = 0.25 + Math.random() * 0.35;
+    layer.appendChild(drop);
+  }
+}
+createRain('foreignRain');
+createRain('cnRain');
+
+// ===================== THEME =====================
+
+function setTheme(key) {
+  if (!THEMES[key]) return;
+  selectedThemeKey = key;
+  localStorage.setItem('worldclock_theme', key);
+  document.body.style.background = THEMES[key].bg;
+  var dots = document.querySelectorAll('.theme-dot');
+  for (var i = 0; i < dots.length; i++) {
+    dots[i].classList.toggle('active', dots[i].getAttribute('data-theme') === key);
+  }
+}
+
+function toggleThemePanel(e) {
+  if (e) e.stopPropagation();
+  themePanelOpen = !themePanelOpen;
+  document.getElementById('themePanel').classList.toggle('open', themePanelOpen);
+}
+
+// ===================== COUNTRY SELECTOR =====================
+
+function buildDropdown() {
+  var dd = document.getElementById('countryDropdown');
+  dd.innerHTML = '';
+  var keys = Object.keys(COUNTRIES);
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    var c = COUNTRIES[key];
+    var opt = document.createElement('div');
+    opt.className = 'country-option' + (key === selectedCountryKey ? ' active' : '');
+    var offset = getUtcOffsetHours(c.tz);
+    var sign = offset >= 0 ? '+' : '';
+    opt.innerHTML =
+      '<span class="co-flag">' + c.flag + '</span>' +
+      '<span>' + c.countryZh + '·' + c.cityZh + '</span>' +
+      '<span class="co-tz">UTC' + sign + offset + '</span>';
+    opt.setAttribute('data-key', key);
+    opt.addEventListener('click', (function(k) {
+      return function(e) { e.stopPropagation(); selectCountry(k); };
+    })(key));
+    dd.appendChild(opt);
+  }
+}
+
+function toggleDropdown(e) {
+  if (e) e.stopPropagation();
+  dropdownOpen = !dropdownOpen;
+  document.getElementById('countryDropdown').classList.toggle('open', dropdownOpen);
+  document.getElementById('dropdownArrow').classList.toggle('open', dropdownOpen);
+}
+
+function closeDropdown() {
+  dropdownOpen = false;
+  document.getElementById('countryDropdown').classList.remove('open');
+  document.getElementById('dropdownArrow').classList.remove('open');
+}
+
+function selectCountry(key) {
+  if (!COUNTRIES[key]) return;
+  selectedCountryKey = key;
+  localStorage.setItem('worldclock_country', key);
+  closeDropdown();
+  applyCountry();
+  foreignHolidays = {};
+  fetchForeignHolidays();
+  foreignWeather = { code: 0, temp: null };
+  fetchWeather();
+  exchangeRate = null;
+  fetchExchangeRate();
+  buildDropdown();
+}
+
+function applyCountry() {
+  var c = COUNTRIES[selectedCountryKey];
+  document.getElementById('foreignFlag').textContent = c.flag;
+  document.getElementById('foreignCity').textContent = c.countryZh + '·' + c.cityZh;
+  document.getElementById('foreignLocation').textContent = c.location;
+  document.getElementById('foreignBar').style.background =
+    'linear-gradient(90deg, ' + c.bar.join(',') + ')';
+  document.title = c.cityZh + ' & 上海';
+}
+
+// ===================== HOLIDAYS =====================
+
+function fetchForeignHolidays() {
+  var c = COUNTRIES[selectedCountryKey];
+  var curKey = selectedCountryKey;
+  var year = new Date().getFullYear();
+  fetch('https://date.nager.at/api/v3/PublicHolidays/' + year + '/' + c.holidayCode)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (selectedCountryKey !== curKey) return;
+      data.forEach(function(h) {
+        var name = h.name;
+        if (curKey === 'MX' && MX_HOLIDAY_CN[h.localName]) {
+          name = MX_HOLIDAY_CN[h.localName];
+        }
+        foreignHolidays[h.date] = name;
+      });
+      if (curKey === 'MX') {
+        var y = new Date().getFullYear();
+        var entries = Object.keys(MX_CULTURAL);
+        for (var i = 0; i < entries.length; i++) {
+          var k = y + '-' + entries[i];
+          if (!foreignHolidays[k]) foreignHolidays[k] = MX_CULTURAL[entries[i]];
+        }
+      }
+    })
+    .catch(function() {});
+}
+
+function fetchCnHolidays() {
+  var year = new Date().getFullYear();
+  fetch('https://date.nager.at/api/v3/PublicHolidays/' + year + '/CN')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      data.forEach(function(h) { cnHolidays[h.date] = h.localName; });
+      var y = new Date().getFullYear();
+      var entries = Object.keys(CN_CULTURAL);
+      for (var i = 0; i < entries.length; i++) {
+        var k = y + '-' + entries[i];
+        if (!cnHolidays[k]) cnHolidays[k] = CN_CULTURAL[entries[i]];
+      }
+    })
+    .catch(function() {});
+}
+
+function checkHoliday(dateStr, holidays, holidayElId, weekendElId, dayOfWeek) {
+  if (holidayDemoMode) return;
+  var hEl = document.getElementById(holidayElId);
+  var wEl = document.getElementById(weekendElId);
+  hEl.classList.remove('active', 'is-holiday');
+  wEl.classList.remove('active', 'is-weekend');
+  if (holidays[dateStr]) {
+    hEl.textContent = '\u{1F389} ' + holidays[dateStr];
+    hEl.classList.add('active', 'is-holiday');
+  }
+  if (dayOfWeek === 0 || dayOfWeek === 6) {
+    wEl.textContent = '\u{1F4A4} 公休';
+    wEl.classList.add('active', 'is-weekend');
+  }
+}
+
+// ===================== WEATHER =====================
+
+function fetchWeather() {
+  if (demoMode) return;
+  var c = COUNTRIES[selectedCountryKey];
+  var curKey = selectedCountryKey;
+  Promise.all([
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=' + c.lat + '&longitude=' + c.lon + '&current=weather_code,temperature_2m'),
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=31.23&longitude=121.47&current=weather_code,temperature_2m')
+  ]).then(function(responses) {
+    return Promise.all([responses[0].json(), responses[1].json()]);
+  }).then(function(data) {
+    if (selectedCountryKey !== curKey) return;
+    foreignWeather = { code: data[0].current.weather_code, temp: data[0].current.temperature_2m };
+    cnWeather = { code: data[1].current.weather_code, temp: data[1].current.temperature_2m };
+    applyWeatherEffects();
+  }).catch(function() {});
+}
+
+function applyWeatherEffects() {
+  var c = COUNTRIES[selectedCountryKey];
+  var fTime = getTimeInTz(c.tz);
+  var cTime = getTimeInTz('Asia/Shanghai');
+  var fIsDay = fTime.getHours() >= 7 && fTime.getHours() < 21;
+  var cIsDay = cTime.getHours() >= 7 && cTime.getHours() < 21;
+
+  var fInfo = weatherInfo(foreignWeather.code, fIsDay);
+  var cInfo = weatherInfo(cnWeather.code, cIsDay);
+
+  document.getElementById('foreignRain').classList.toggle('active', fInfo.cat === 'rain' || fInfo.cat === 'storm');
+  document.getElementById('foreignCloud').classList.toggle('active', fInfo.cat !== 'clear');
+  document.getElementById('cnRain').classList.toggle('active', cInfo.cat === 'rain' || cInfo.cat === 'storm');
+  document.getElementById('cnCloud').classList.toggle('active', cInfo.cat !== 'clear');
+}
+
+function applyCardWeather(cardId, iconId, weather, isDay) {
+  var info = weatherInfo(weather.code, isDay);
+  var card = document.getElementById(cardId);
+  var cats = ['weather-clear','weather-cloudy','weather-rain','weather-storm'];
+  for (var i = 0; i < cats.length; i++) card.classList.remove(cats[i]);
+  card.classList.add('weather-' + info.cat);
+  document.getElementById(iconId).innerHTML =
+    '<span class="wi">' + info.icon + '</span>' +
+    '<span class="weather-temp-inline">' + (weather.temp !== null ? Math.round(weather.temp) + '°' : '') + '</span>' +
+    '<span class="weather-desc">' + info.desc + '</span>';
+}
+
+function demoWeather(code) {
+  if (code === -1) {
+    demoMode = false;
+    fetchWeather();
+    closeDemoMenus();
+    return;
+  }
+  demoMode = true;
+  foreignWeather = { code: code, temp: foreignWeather.temp || 17 };
+  cnWeather = { code: code, temp: cnWeather.temp || 26 };
+  applyWeatherEffects();
+  closeDemoMenus();
+}
+
+function toggleDemoMenu(type) {
+  var weatherMenu = document.getElementById('weatherDemoMenu');
+  var holidayMenu = document.getElementById('holidayDemoMenu');
+  if (type === 'weather') {
+    var show = !weatherMenu.classList.contains('show');
+    weatherMenu.classList.toggle('show');
+    holidayMenu.classList.remove('show');
+  } else {
+    holidayMenu.classList.toggle('show');
+    weatherMenu.classList.remove('show');
+  }
+}
+
+function closeDemoMenus() {
+  document.getElementById('weatherDemoMenu').classList.remove('show');
+  document.getElementById('holidayDemoMenu').classList.remove('show');
+}
+
+function demoHoliday(type) {
+  closeDemoMenus();
+  if (type === -1) {
+    holidayDemoMode = false;
+    var hf = document.getElementById('foreignHoliday');
+    var wf = document.getElementById('foreignWeekend');
+    var hc = document.getElementById('cnHoliday');
+    var wc = document.getElementById('cnWeekend');
+    hf.classList.remove('active','is-holiday');
+    wf.classList.remove('active','is-weekend');
+    hc.classList.remove('active','is-holiday');
+    wc.classList.remove('active','is-weekend');
+    return;
+  }
+  holidayDemoMode = true;
+  var c = COUNTRIES[selectedCountryKey];
+  var hf = document.getElementById('foreignHoliday');
+  var wf = document.getElementById('foreignWeekend');
+  var hc = document.getElementById('cnHoliday');
+  var wc = document.getElementById('cnWeekend');
+  hf.classList.remove('active','is-holiday');
+  wf.classList.remove('active','is-weekend');
+  hc.classList.remove('active','is-holiday');
+  wc.classList.remove('active','is-weekend');
+
+  if (type === 'xmas') {
+    hf.textContent = '\u{1F384} Christmas Day';
+    hf.classList.add('active','is-holiday');
+    hc.textContent = '\u{1F384} 圣诞节';
+    hc.classList.add('active','is-holiday');
+  } else if (type === 'newyear') {
+    hf.textContent = '\u{1F386} New Year\'s Day';
+    hf.classList.add('active','is-holiday');
+    hc.textContent = '\u{1F386} 元旦';
+    hc.classList.add('active','is-holiday');
+  } else if (type === 'spring') {
+    hc.textContent = '\u{1F9E7} 春节';
+    hc.classList.add('active','is-holiday');
+  } else if (type === 'indep') {
+    hf.textContent = '\u{1F389} ' + c.cityZh + ' Independence Day';
+    hf.classList.add('active','is-holiday');
+  } else if (type === 'weekend') {
+    wf.textContent = '\u{1F4A4} 周末';
+    wf.classList.add('active','is-weekend');
+    wc.textContent = '\u{1F4A4} 周末';
+    wc.classList.add('active','is-weekend');
+  }
+}
+
+// ===================== EXCHANGE RATE =====================
+
+function fetchExchangeRate() {
+  var c = COUNTRIES[selectedCountryKey];
+  var cur = c.cur;
+  var curKey = selectedCountryKey;
+  document.getElementById('exchangeText').innerHTML = '<span class="rate-label">加载中...</span>';
+  fetch('https://latest.currency-api.pages.dev/v1/currencies/cny.json')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (selectedCountryKey !== curKey) return;
+      var rates = data.cny;
+      var targetCode = cur.toLowerCase();
+      if (rates && rates[targetCode]) {
+        var rate = rates[targetCode];
+        exchangeRate = rate;
+        updateExchangeDisplay();
+      } else {
+        document.getElementById('exchangeText').innerHTML =
+          '<span class="rate-label">暂无 ' + cur + ' 汇率</span>';
+      }
+    })
+    .catch(function() {
+      document.getElementById('exchangeText').innerHTML =
+        '<span class="rate-label">汇率获取失败</span>';
+    });
+}
+
+function updateExchangeDisplay() {
+  if (!exchangeRate) return;
+  var c = COUNTRIES[selectedCountryKey];
+  var display;
+  if (exchangeRate >= 100) {
+    display = '1 CNY = ' + exchangeRate.toFixed(1) + ' ' + c.cur;
+  } else if (exchangeRate >= 1) {
+    display = '1 CNY = ' + exchangeRate.toFixed(2) + ' ' + c.cur;
+  } else {
+    display = '1 ' + c.cur + ' = ' + (1/exchangeRate).toFixed(2) + ' CNY';
+  }
+  document.getElementById('exchangeText').innerHTML =
+    '<span class="rate-val">' + display + '</span>';
+}
+
+// ===================== MAIN TICK =====================
+
+function tick() {
+  var c = COUNTRIES[selectedCountryKey];
+  var f = getTimeInTz(c.tz);
+  var cn = getTimeInTz('Asia/Shanghai');
+
+  // Foreign card
+  document.getElementById('foreignTime').innerHTML =
+    pad(f.getHours()) + ':' + pad(f.getMinutes()) +
+    '<span class="seconds">:' + pad(f.getSeconds()) + '</span>';
+  document.getElementById('foreignDate').textContent =
+    f.getFullYear() + '/' + pad(f.getMonth()+1) + '/' + pad(f.getDate());
+  document.getElementById('foreignDay').textContent = DAYS_CN[f.getDay()];
+
+  var fDateStr = f.getFullYear() + '-' + pad(f.getMonth()+1) + '-' + pad(f.getDate());
+  checkHoliday(fDateStr, foreignHolidays, 'foreignHoliday', 'foreignWeekend', f.getDay());
+
+  var fH = f.getHours();
+  var fIsDay = fH >= 7 && fH < 21;
+  var fCard = document.getElementById('foreignCard');
+  fCard.classList.toggle('is-day', fIsDay);
+  fCard.classList.toggle('is-night', !fIsDay);
+  applyCardWeather('foreignCard', 'foreignIcon', foreignWeather, fIsDay);
+
+  // China card
+  document.getElementById('cnTime').innerHTML =
+    pad(cn.getHours()) + ':' + pad(cn.getMinutes()) +
+    '<span class="seconds">:' + pad(cn.getSeconds()) + '</span>';
+  document.getElementById('cnDate').textContent =
+    cn.getFullYear() + '/' + pad(cn.getMonth()+1) + '/' + pad(cn.getDate());
+  document.getElementById('cnDay').textContent = DAYS_CN[cn.getDay()];
+
+  var cnDateStr = cn.getFullYear() + '-' + pad(cn.getMonth()+1) + '-' + pad(cn.getDate());
+  checkHoliday(cnDateStr, cnHolidays, 'cnHoliday', 'cnWeekend', cn.getDay());
+
+  var cnH = cn.getHours();
+  var cnIsDay = cnH >= 7 && cnH < 21;
+  var cnCard = document.getElementById('cnCard');
+  cnCard.classList.toggle('is-day', cnIsDay);
+  cnCard.classList.toggle('is-night', !cnIsDay);
+  applyCardWeather('cnCard', 'cnIcon', cnWeather, cnIsDay);
+
+  // Diff bar
+  var cnOffset = getUtcOffsetHours('Asia/Shanghai');
+  var fOffset = getUtcOffsetHours(c.tz);
+  var diff = cnOffset - fOffset;
+  var diffEl = document.getElementById('diffText');
+  if (diff > 0) {
+    diffEl.innerHTML = '上海比' + c.cityZh + '快 <strong style="color:#fff">' + diff + '</strong> 小时';
+  } else if (diff < 0) {
+    diffEl.innerHTML = '上海比' + c.cityZh + '慢 <strong style="color:#fff">' + Math.abs(diff) + '</strong> 小时';
+  } else {
+    diffEl.innerHTML = '上海与' + c.cityZh + '时间相同';
+  }
+
+  // Biz hint
+  var hint = document.getElementById('bizHint');
+  var cityShort = c.cityZh.length > 4 ? c.cityZh.substring(0, 4) : c.cityZh;
+  if (fH >= 9 && fH < 18) {
+    hint.textContent = cityShort + ' 工作时间 — 适合发消息/开会';
+  } else if (fH >= 7 && fH < 9) {
+    hint.textContent = cityShort + ' 早间 — 可发消息，不宜开会';
+  } else if (fH >= 18 && fH < 21) {
+    hint.textContent = cityShort + ' 傍晚 — 紧急事项可联系';
+  } else {
+    hint.textContent = cityShort + ' 深夜 — 建议异步沟通';
+  }
+}
+
+// ===================== CLICK OUTSIDE =====================
+
+document.addEventListener('click', function(e) {
+  if (dropdownOpen && !e.target.closest('.header-text')) closeDropdown();
+  if (themePanelOpen && !e.target.closest('.theme-toggle')) {
+    themePanelOpen = false;
+    document.getElementById('themePanel').classList.remove('open');
+  }
+});
+
+// ===================== INIT =====================
+
+applyCountry();
+buildDropdown();
+buildMobileCountryPanel();
+updateMobileCountryBtn();
+setTheme(selectedThemeKey);
+tick();
+setInterval(tick, 1000);
+fetchWeather();
+fetchForeignHolidays();
+fetchCnHolidays();
+fetchExchangeRate();
+setInterval(fetchWeather, 10 * 60 * 1000);
+setInterval(fetchExchangeRate, 30 * 60 * 1000);
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.demo-area')) closeDemoMenus();
+  if (!e.target.closest('.mobile-country-switcher') && !e.target.closest('.mobile-country-panel')) closeMobileCountry();
+});
+</script>
+</body>
+</html>
