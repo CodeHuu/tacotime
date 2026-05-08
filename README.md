@@ -1,3 +1,5 @@
+![TacoTime Banner](TacoTime_banner.jpg)
+
 # TacoTime
 
 Multi-timezone clock for global teams. 12 countries, 5 themes, live exchange rates.
